@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Evite | Maya's Birthday Bash!</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- Guest view (shown when ?guest=1) -->
+  <div id="guestView" class="guest-view hidden">
+    <div class="confetti-container" aria-hidden="true"></div>
+    <main class="invitation-preview" id="invitationPreview">
+      <header class="invitation-header">
+        <span class="invitation-label">You're Invited</span>
+        <h1 class="event-title" id="guestEventTitle">Maya's Birthday Bash!</h1>
+        <p class="event-tagline" id="guestMessage">Join me for a night of music, cake, and laughter. It wouldn't be the same without you! Dress to impress 🎉</p>
+      </header>
+      <section class="event-details-compact" id="guestDetails"></section>
+      <section class="rsvp-section">
+        <h2 class="rsvp-heading">Will you join us?</h2>
+        <div class="rsvp-buttons">
+          <button class="rsvp-btn rsvp-yes" data-response="yes">✨ Yes, I'll be there!</button>
+          <button class="rsvp-btn rsvp-maybe" data-response="maybe">🤔 Maybe</button>
+          <button class="rsvp-btn rsvp-no" data-response="no">😢 Regretfully decline</button>
+        </div>
+        <div class="guest-email-capture hidden" id="guestEmailCapture">
+          <div class="guest-email-title">Enter your email to RSVP</div>
+          <div class="guest-email-row">
+            <input
+              type="email"
+              id="guestRsvpEmailInput"
+              placeholder="you@email.com"
+              autocomplete="email"
+            >
+            <button class="btn-primary" type="button" id="guestRsvpConfirmBtn">Submit</button>
+          </div>
+          <div class="guest-email-sub" id="guestEmailSub">We’ll match your invite and save your RSVP.</div>
+        </div>
+      </section>
+      <section class="guest-loading hidden" id="guestLoading">Loading invitation…</section>
+      <section class="guest-error hidden" id="guestError"></section>
+      <section class="response-message hidden" id="guestResponseMessage">
+        <span class="response-emoji" id="guestResponseEmoji"></span>
+        <p class="response-text" id="guestResponseText"></p>
+      </section>
+      <footer class="invitation-footer">
+        <p>Hosted with love · See you soon!</p>
+      </footer>
+    </main>
+  </div>
+
+  <!-- Host app view -->
+  <div id="hostView" class="host-view">
+    <header class="app-header">
+      <div class="header-left">
+        <a href="/" class="app-logo" title="Home">🎉</a>
+        <h1 class="app-title" id="appEventTitle">Create your invitation</h1>
+      </div>
+      <button class="btn-share" id="headerShareBtn">Share</button>
+    </header>
+
+    <nav class="tab-nav">
+      <button class="tab-btn active" data-tab="design">
+        <span class="tab-icon">✏️</span>
+        <span class="tab-label">Design</span>
+      </button>
+      <button class="tab-btn" data-tab="preview">
+        <span class="tab-icon">👁</span>
+        <span class="tab-label">Preview</span>
+      </button>
+      <button class="tab-btn" data-tab="guests">
+        <span class="tab-icon">👥</span>
+        <span class="tab-label">Guests</span>
+      </button>
+      <button class="tab-btn" data-tab="photos">
+        <span class="tab-icon">🖼</span>
+        <span class="tab-label">Photos</span>
+      </button>
+      <button class="tab-btn" data-tab="share">
+        <span class="tab-icon">↗</span>
+        <span class="tab-label">Share</span>
+      </button>
+    </nav>
+
+    <main class="app-content">
+      <!-- Design tab -->
+      <section class="tab-panel active" id="panel-design">
+        <h2 class="panel-title">Design your invitation</h2>
+
+        <div class="card">
+          <h3 class="card-title">Background & theme</h3>
+          <p class="card-subtitle">Choose a background</p>
+          <div class="background-grid" id="backgroundGrid"></div>
+        </div>
+
+        <div class="card">
+          <h3 class="card-title">Message card template</h3>
+          <div class="template-grid" id="templateGrid"></div>
+          <p class="card-subtitle">Or write your own</p>
+          <textarea class="message-input" id="messageInput" rows="4" placeholder="Write your invitation message...">Join me for a night of music, cake, and laughter. It wouldn't be the same without you! Dress to impress 🎉</textarea>
+        </div>
+
+        <div class="card">
+          <h3 class="card-title">Event details</h3>
+          <div class="form-grid">
+            <div class="form-group">
+              <label>Event title</label>
+              <input type="text" id="eventTitle" value="Maya's Birthday Bash!" placeholder="Event title">
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label>Host name</label>
+                <input type="text" id="hostName" value="Maya Rodriguez" placeholder="Host name">
+              </div>
+              <div class="form-group">
+                <label>Location</label>
+                <input type="text" id="location" value="Rooftop Garden, 340 Oak St" placeholder="Location">
+              </div>
+            </div>
+            <div class="form-group">
+              <label>Your notification email</label>
+              <input type="email" id="notificationEmail" placeholder="you@email.com">
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3 class="card-title">Event dates & sessions</h3>
+          <div id="sessionsContainer"></div>
+          <button class="btn-add" id="addSessionBtn">+ Add date / session</button>
+        </div>
+
+        <div class="design-actions">
+          <button class="btn-preview" id="previewInvitationBtn">Preview invitation →</button>
+          <button class="btn-create" id="createEventBtn">Create event</button>
+          <button class="btn-save hidden" id="saveEventBtn">Save changes</button>
+        </div>
+      </section>
+
+      <!-- Preview tab -->
+      <section class="tab-panel" id="panel-preview">
+        <h2 class="panel-title">Preview</h2>
+        <div class="preview-actions" id="previewActions">
+          <button class="btn-primary" id="openAsGuestBtn">Open as guest in new tab</button>
+        </div>
+        <div class="preview-frame" id="previewFrame"></div>
+      </section>
+
+      <!-- Guests tab -->
+      <section class="tab-panel" id="panel-guests">
+        <h2 class="panel-title">Guests</h2>
+        <div class="guest-stats" id="guestStats"></div>
+        <div class="card">
+          <div class="form-group">
+            <label>Add guest by email</label>
+            <div class="add-guest-row">
+              <input type="email" id="guestEmailInput" placeholder="guest@email.com">
+              <button class="btn-primary" id="addGuestBtn">Add</button>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="filter-row">
+            <label>Filter:</label>
+            <select id="guestFilter">
+              <option value="all">All</option>
+              <option value="yes">Attending</option>
+              <option value="maybe">Maybe</option>
+              <option value="no">Declined</option>
+              <option value="pending">Pending</option>
+            </select>
+          </div>
+          <ul class="guest-list" id="guestList"></ul>
+        </div>
+      </section>
+
+      <!-- Photos tab -->
+      <section class="tab-panel" id="panel-photos">
+        <h2 class="panel-title">Photos</h2>
+        <div class="card photo-upload-zone" id="photoUploadZone">
+          <div class="photo-upload-content">
+            <span class="photo-icon">📷</span>
+            <p>Drag & drop photos here or click to upload</p>
+            <input type="file" id="photoInput" accept="image/*" multiple hidden>
+          </div>
+        </div>
+        <div class="photo-grid" id="photoGrid"></div>
+      </section>
+
+      <!-- Share tab -->
+      <section class="tab-panel" id="panel-share">
+        <h2 class="panel-title">Share your invitation</h2>
+        <div class="card">
+          <div class="form-group">
+            <label>Shareable link</label>
+            <div class="share-link-row">
+              <input type="text" id="shareLinkInput" readonly>
+              <button class="btn-primary" id="copyLinkBtn">Copy link</button>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <h3 class="card-title">Send via email</h3>
+          <div class="form-group">
+            <input type="email" id="shareEmailInput" placeholder="Enter emails (comma-separated)">
+            <button class="btn-primary btn-block" id="sendInvitesBtn">Send invitations</button>
+            <div id="emailResults" class="email-results hidden" aria-live="polite"></div>
+          </div>
+        </div>
+        <div class="card">
+          <h3 class="card-title">Share to social</h3>
+          <div class="social-buttons">
+            <button class="btn-social" data-platform="facebook">Facebook</button>
+            <button class="btn-social" data-platform="twitter">Twitter</button>
+            <button class="btn-social" data-platform="whatsapp">WhatsApp</button>
+            <button class="btn-social" data-platform="imessage">iMessage</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
