@@ -1,4 +1,4 @@
-# Evite App
+# InviteU
 
 Event invitation app with backend, email invites, and RSVP tracking.
 

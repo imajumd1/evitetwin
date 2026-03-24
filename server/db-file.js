@@ -104,6 +104,7 @@ function rsvp(eventId, response, opts = {}) {
   }
   if (!guest) return null;
   guest.response = response;
+  if (opts.name !== undefined && opts.name !== null && String(opts.name).trim()) guest.name = String(opts.name).trim();
   db.events[eventId] = event;
   writeDb(db);
   return event;

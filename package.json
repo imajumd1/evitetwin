@@ -1,5 +1,5 @@
 {
-  "name": "evite-app",
+  "name": "inviteu-app",
   "version": "1.0.0",
   "description": "Event invitation app with backend",
   "main": "server/index.js",
@@ -11,6 +11,7 @@
     "cors": "^2.8.5",
     "dotenv": "^17.3.1",
     "express": "^4.18.2",
+    "multer": "^2.1.1",
     "nodemailer": "^6.9.7",
     "pg": "^8.11.3",
     "uuid": "^9.0.0"

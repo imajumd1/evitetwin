@@ -11,19 +11,50 @@ async function api(path, opts = {}) {
   return data;
 }
 
+async function uploadAddressListFile(file) {
+  const fd = new FormData();
+  fd.append('file', file);
+  const res = await fetch(`${API_BASE}/api/address-lists/upload`, { method: 'POST', body: fd });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  return data;
+}
+
+async function loadAddressLists() {
+  const sel = document.getElementById('addressListSelect');
+  if (!sel) return;
+  try {
+    const { files } = await api('/api/address-lists');
+    const cur = sel.value;
+    sel.innerHTML = '<option value="">— No file — use Option 2 and/or Guests tab</option>';
+    (files || []).forEach((f) => {
+      const opt = document.createElement('option');
+      opt.value = f.filename;
+      opt.textContent = `${f.filename} (${f.emailCount} addresses)`;
+      sel.appendChild(opt);
+    });
+    if (cur && [...sel.options].some((o) => o.value === cur)) sel.value = cur;
+  } catch (e) {
+    console.warn('Could not load address lists', e);
+  }
+}
+
 // ─── State ────────────────────────────────────────────────────────────────
-const defaultState = {
-  eventTitle: "Maya's Birthday Bash!",
-  hostName: 'Maya Rodriguez',
-  location: 'Rooftop Garden, 340 Oak St',
-  notificationEmail: '',
-  message: "Join me for a night of music, cake, and laughter. It wouldn't be the same without you! Dress to impress 🎉",
-  selectedBackground: 'confetti',
-  selectedTemplate: 'birthday',
-  sessions: [{ label: 'Session 1', datetime: '04/18/2026, 06:00 PM' }],
-  guests: [],
-  photos: [],
-};
+/** Empty “new invitation” state — used when not editing an existing event (URL has no event id). */
+function freshHostState() {
+  return {
+    eventTitle: '',
+    hostName: '',
+    location: '',
+    notificationEmail: '',
+    message: '',
+    selectedBackground: 'confetti',
+    selectedTemplate: 'birthday',
+    sessions: [{ label: 'Session 1', datetime: '' }],
+    guests: [],
+    photos: [],
+  };
+}
 
 const backgrounds = [
   { id: 'confetti', label: 'Confetti', gradient: 'linear-gradient(135deg, #667eea 0%, #f093fb 50%, #f5576c 100%)' },
@@ -55,18 +86,94 @@ const templateMessages = {
   casual: "No fuss, just fun. Come as you are — pizza, games, and your favorite people. Let's hang! 🍕",
 };
 
-let state = { ...defaultState };
+let state = freshHostState();
 let eventId = null;
+/** When guest has no token, which RSVP option they chose before opening the email modal */
+let guestPendingRsvpResponse = null;
+
+function hideGuestEmailModal() {
+  const el = document.getElementById('guestEmailModal');
+  if (el) {
+    el.classList.add('hidden');
+    el.setAttribute('aria-hidden', 'true');
+  }
+}
+
+function showGuestEmailModal() {
+  const el = document.getElementById('guestEmailModal');
+  if (el) {
+    el.classList.remove('hidden');
+    el.setAttribute('aria-hidden', 'false');
+  }
+}
+
+function hideGuestThankYouModal() {
+  const el = document.getElementById('guestThankYouModal');
+  if (el) {
+    el.classList.add('hidden');
+    el.setAttribute('aria-hidden', 'true');
+  }
+}
+
+function showGuestThankYouModal() {
+  const el = document.getElementById('guestThankYouModal');
+  if (el) {
+    el.classList.remove('hidden');
+    el.setAttribute('aria-hidden', 'false');
+  }
+}
+
+function hideHostSuccessModal() {
+  const el = document.getElementById('hostSuccessModal');
+  if (el) {
+    el.classList.add('hidden');
+    el.setAttribute('aria-hidden', 'true');
+  }
+  document.removeEventListener('keydown', onHostSuccessModalKeydown);
+}
+
+function onHostSuccessModalKeydown(e) {
+  if (e.key === 'Escape') hideHostSuccessModal();
+}
+
+function showHostSuccessModal(message) {
+  const msgEl = document.getElementById('hostSuccessModalMessage');
+  if (msgEl && message) msgEl.textContent = message;
+  const el = document.getElementById('hostSuccessModal');
+  if (el) {
+    el.classList.remove('hidden');
+    el.setAttribute('aria-hidden', 'false');
+    document.getElementById('hostSuccessModalShareBtn')?.focus();
+    document.addEventListener('keydown', onHostSuccessModalKeydown);
+  }
+}
+
+async function finalizeGuestRsvpSuccess(gid, response) {
+  guestPendingRsvpResponse = null;
+  hideGuestEmailModal();
+  if (response === 'yes') createConfetti();
+  await initGuestView();
+  showGuestThankYouModal();
+}
 
 // ─── Routing ──────────────────────────────────────────────────────────────
 function getGuestEventId() {
   const m = window.location.pathname.match(/^\/e\/([a-zA-Z0-9-]+)/);
-  return m ? m[1] : null;
+  if (m) return m[1];
+  // Allow /events/:id?token=… or ?email=… if someone shares the wrong path
+  const m2 = window.location.pathname.match(/^\/events\/([a-zA-Z0-9-]+)/);
+  const q = new URLSearchParams(window.location.search);
+  if (m2 && (q.get('token') || q.get('email'))) return m2[1];
+  return null;
 }
 
 function getHostEventId() {
   const m = window.location.pathname.match(/^\/events\/([a-zA-Z0-9-]+)/);
-  if (m) return m[1];
+  if (m) {
+    const q = new URLSearchParams(window.location.search);
+    if (q.get('token') || q.get('email')) return null;
+    return m[1];
+  }
   return new URLSearchParams(window.location.search).get('event') || null;
 }
 
@@ -80,12 +187,16 @@ function getShareBaseUrl() {
 
 // ─── Views ─────────────────────────────────────────────────────────────────
 function showGuestView() {
+  document.body.classList.add('guest-route');
+  document.body.classList.remove('host-route');
   document.getElementById('guestView').classList.remove('hidden');
   document.getElementById('hostView').classList.add('hidden');
   initGuestView();
 }
 
 function showHostView() {
+  document.body.classList.remove('guest-route');
+  document.body.classList.add('host-route');
   document.getElementById('guestView').classList.add('hidden');
   document.getElementById('hostView').classList.remove('hidden');
   initHostView();
@@ -120,6 +231,16 @@ async function initGuestView() {
   loadingEl.classList.add('hidden');
   previewEl.style.opacity = '1';
 
+  hideGuestEmailModal();
+
+  // Apply event's chosen background so recipient sees full embedded invite
+  const wrap = document.getElementById('guestInviteWrap');
+  const bg = backgrounds.find((b) => b.id === (state.selectedBackground || 'confetti'));
+  if (wrap && bg) {
+    wrap.style.background = bg.gradient;
+    wrap.style.backgroundAttachment = 'scroll';
+  }
+
   document.getElementById('guestEventTitle').textContent = state.eventTitle;
   document.getElementById('guestMessage').textContent = state.message;
 
@@ -145,6 +266,24 @@ async function initGuestView() {
     </div>
   `;
 
+  const yesGuests = (state.guests || []).filter((g) => g.response === 'yes');
+  const yesCount = yesGuests.length;
+  const countRow = document.getElementById('guestCountRow');
+  const countText = document.getElementById('guestCountText');
+  const whosComingEl = document.getElementById('whos-coming');
+  const whosComingList = document.getElementById('whosComingList');
+  if (yesCount > 0) {
+    countText.textContent = yesCount === 1 ? '1 guest attending.' : `${yesCount} guests attending.`;
+    countRow.classList.remove('hidden');
+    whosComingList.innerHTML = yesGuests
+      .map((g) => `<li>${(g.name || '').trim() || g.email || 'A guest'}</li>`)
+      .join('');
+    whosComingEl.classList.remove('hidden');
+  } else {
+    countRow.classList.add('hidden');
+    whosComingEl.classList.add('hidden');
+  }
+
   const guests = state.guests || [];
   const me = token ? guests.find((g) => g.token === token) : email ? guests.find((g) => g.email === email) : null;
 
@@ -152,11 +291,17 @@ async function initGuestView() {
   const responseEl = document.getElementById('guestResponseMessage');
   const emojiEl = document.getElementById('guestResponseEmoji');
   const textEl = document.getElementById('guestResponseText');
+  const changeHint = document.getElementById('guestRsvpChangeHint');
 
   const myResponse = me ? me.response : null;
   const canRsvp = !!me;
 
+  if (changeHint) changeHint.classList.add('hidden');
+
   if (myResponse) {
+    hideGuestEmailModal();
+    document.getElementById('guestNameOptional').classList.add('hidden');
+    if (changeHint) changeHint.classList.remove('hidden');
     responseEl.classList.remove('hidden');
     responseEl.classList.remove('decline', 'maybe');
     if (myResponse === 'yes') {
@@ -171,57 +316,81 @@ async function initGuestView() {
       emojiEl.textContent = '💐';
       textEl.textContent = "We'll miss you! Hope to see you next time.";
     }
-    rsvpBtns.forEach((b) => (b.disabled = true));
-  } else if (canRsvp) {
     rsvpBtns.forEach((btn) => {
       btn.disabled = false;
       btn.onclick = async () => {
+        hideGuestThankYouModal();
         const response = btn.dataset.response;
         try {
           await api(`/api/events/${gid}/rsvp`, {
             method: 'POST',
-            body: JSON.stringify({ response, token, email }),
+            body: JSON.stringify({ response, token, email, baseUrl: getShareBaseUrl() }),
           });
-          if (response === 'yes') createConfetti();
-          initGuestView();
+          await finalizeGuestRsvpSuccess(gid, response);
+        } catch (err) {
+          alert(err.message || 'RSVP failed. Please try again.');
+        }
+      };
+    });
+  } else if (canRsvp) {
+    responseEl.classList.add('hidden');
+    document.getElementById('guestNameOptional').classList.remove('hidden');
+    rsvpBtns.forEach((btn) => {
+      btn.disabled = false;
+      btn.onclick = async () => {
+        hideGuestThankYouModal();
+        const response = btn.dataset.response;
+        const nameEl = document.getElementById('guestRsvpNameOptional');
+        const name = nameEl ? (nameEl.value || '').trim() : '';
+        try {
+          await api(`/api/events/${gid}/rsvp`, {
+            method: 'POST',
+            body: JSON.stringify({ response, token, email, name, baseUrl: getShareBaseUrl() }),
+          });
+          await finalizeGuestRsvpSuccess(gid, response);
         } catch (err) {
           alert(err.message || 'RSVP failed. Please try again.');
         }
       };
     });
   } else {
-    const captureEl = document.getElementById('guestEmailCapture');
+    responseEl.classList.add('hidden');
+    document.getElementById('guestNameOptional').classList.add('hidden');
     const inputEl = document.getElementById('guestRsvpEmailInput');
     const confirmBtn = document.getElementById('guestRsvpConfirmBtn');
-
-    let pendingResponse = null;
+    const cancelBtn = document.getElementById('guestRsvpCancelBtn');
 
     const showCapture = () => {
-      captureEl.classList.remove('hidden');
+      showGuestEmailModal();
       inputEl.value = email || inputEl.value || '';
       inputEl.focus();
     };
 
     const hideCapture = () => {
-      captureEl.classList.add('hidden');
-      pendingResponse = null;
+      hideGuestEmailModal();
+      guestPendingRsvpResponse = null;
     };
+
+    cancelBtn.onclick = () => hideCapture();
 
     rsvpBtns.forEach((btn) => {
       btn.disabled = false;
       btn.onclick = () => {
-        pendingResponse = btn.dataset.response;
+        hideGuestThankYouModal();
+        guestPendingRsvpResponse = btn.dataset.response;
         showCapture();
       };
     });
 
     confirmBtn.onclick = async () => {
       const enteredEmail = (inputEl.value || '').trim().toLowerCase();
+      const nameInput = document.getElementById('guestRsvpNameInput');
+      const enteredName = nameInput ? (nameInput.value || '').trim() : '';
       if (!enteredEmail) {
         alert('Please enter your email to RSVP.');
         return;
       }
-      if (!pendingResponse) {
+      if (!guestPendingRsvpResponse) {
         alert('Choose an RSVP option first.');
         return;
       }
@@ -229,11 +398,15 @@ async function initGuestView() {
       try {
         await api(`/api/events/${gid}/rsvp`, {
           method: 'POST',
-          body: JSON.stringify({ response: pendingResponse, token, email: enteredEmail }),
+          body: JSON.stringify({
+            response: guestPendingRsvpResponse,
+            token,
+            email: enteredEmail,
+            name: enteredName,
+            baseUrl: getShareBaseUrl(),
+          }),
         });
-        if (pendingResponse === 'yes') createConfetti();
-        hideCapture();
-        initGuestView();
+        await finalizeGuestRsvpSuccess(gid, guestPendingRsvpResponse);
       } catch (err) {
         alert(err.message || 'RSVP failed. Please check your email and try again.');
       }
@@ -255,6 +428,15 @@ async function initHostView() {
     }
   }
 
+  if (!eventId) {
+    state = freshHostState();
+    const path = window.location.pathname;
+    const qs = new URLSearchParams(window.location.search);
+    if (path.startsWith('/events/') || qs.has('event')) {
+      history.replaceState(null, '', '/');
+    }
+  }
+
   document.getElementById('createEventBtn').classList.toggle('hidden', !!eventId);
   document.getElementById('saveEventBtn').classList.toggle('hidden', !eventId);
 
@@ -269,21 +451,21 @@ async function initHostView() {
 }
 
 function syncFormFromState() {
-  document.getElementById('eventTitle').value = state.eventTitle;
-  document.getElementById('hostName').value = state.hostName;
-  document.getElementById('location').value = state.location;
-  document.getElementById('notificationEmail').value = state.notificationEmail;
-  document.getElementById('messageInput').value = state.message;
-  document.getElementById('appEventTitle').textContent = eventId ? state.eventTitle : 'Create your invitation';
+  document.getElementById('eventTitle').value = state.eventTitle ?? '';
+  document.getElementById('hostName').value = state.hostName ?? '';
+  document.getElementById('location').value = state.location ?? '';
+  document.getElementById('notificationEmail').value = state.notificationEmail ?? '';
+  document.getElementById('messageInput').value = state.message ?? '';
+  document.getElementById('appEventTitle').textContent = eventId ? state.eventTitle || 'Untitled event' : 'Create your invitation';
 }
 
 async function syncStateFromForm() {
-  state.eventTitle = document.getElementById('eventTitle').value || state.eventTitle;
-  state.hostName = document.getElementById('hostName').value || state.hostName;
-  state.location = document.getElementById('location').value || state.location;
-  state.notificationEmail = document.getElementById('notificationEmail').value || '';
-  state.message = document.getElementById('messageInput').value || state.message;
-  document.getElementById('appEventTitle').textContent = state.eventTitle;
+  state.eventTitle = document.getElementById('eventTitle').value.trim();
+  state.hostName = document.getElementById('hostName').value.trim();
+  state.location = document.getElementById('location').value.trim();
+  state.notificationEmail = document.getElementById('notificationEmail').value.trim();
+  state.message = document.getElementById('messageInput').value;
+  document.getElementById('appEventTitle').textContent = eventId ? state.eventTitle || 'Untitled event' : 'Create your invitation';
 
   if (eventId) {
     try {
@@ -356,31 +538,52 @@ function renderTemplates() {
 
 function renderSessions() {
   const container = document.getElementById('sessionsContainer');
-  const sessions = state.sessions || [{ label: 'Session 1', datetime: '04/18/2026, 06:00 PM' }];
+  const sessions = state.sessions || [{ label: 'Session 1', datetime: '' }];
   container.innerHTML = sessions
     .map(
       (s, i) => `
     <div class="session-row" data-idx="${i}">
       <input type="text" class="session-label" placeholder="Label" value="${(s.label || '').replace(/"/g, '&quot;')}">
-      <input type="text" placeholder="Date & time" value="${(s.datetime || '').replace(/"/g, '&quot;')}">
+      <input type="text" class="session-date" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="dd/mm/yyyy" title="Date only: dd/mm/yyyy" aria-label="Date dd/mm/yyyy" value="${(s.datetime || '').replace(/"/g, '&quot;')}">
       ${sessions.length > 1 ? `<button type="button" class="btn-remove-session" data-idx="${i}" aria-label="Remove">×</button>` : ''}
     </div>
   `
     )
     .join('');
 
-  container.querySelectorAll('.session-row input').forEach((input) => {
-    input.oninput = debounce(() => {
-      const row = input.closest('.session-row');
-      const idx = parseInt(row.dataset.idx, 10);
-      const inputs = row.querySelectorAll('input');
+  container.querySelectorAll('.session-row').forEach((row) => {
+    const idx = parseInt(row.dataset.idx, 10);
+    const labelIn = row.querySelector('.session-label');
+    const dateIn = row.querySelector('.session-date');
+
+    const persist = debounce(() => {
       state.sessions = state.sessions || [];
+      const inputs = row.querySelectorAll('input');
       state.sessions[idx] = {
-        label: inputs[0].value || `Session ${idx + 1}`,
-        datetime: inputs[1].value || state.sessions[idx]?.datetime,
+        label: inputs[0].value.trim() || `Session ${idx + 1}`,
+        datetime: inputs[1].value.trim(),
       };
       if (eventId) api(`/api/events/${eventId}`, { method: 'PATCH', body: JSON.stringify({ sessions: state.sessions }) }).catch(() => {});
     }, 300);
+
+    labelIn.oninput = () => persist();
+
+    dateIn.oninput = () => {
+      dateIn.setCustomValidity('');
+      const next = formatDdMmYyyyInput(dateIn.value);
+      if (next !== dateIn.value) dateIn.value = next;
+      persist();
+    };
+
+    dateIn.onblur = () => {
+      const v = dateIn.value.trim();
+      if (!v) {
+        dateIn.setCustomValidity('');
+        return;
+      }
+      dateIn.setCustomValidity(isValidDdMmYyyy(v) ? '' : 'Enter a valid date as dd/mm/yyyy');
+      dateIn.reportValidity();
+    };
   });
 
   container.querySelectorAll('.btn-remove-session').forEach((btn) => {
@@ -461,6 +664,9 @@ function bindEvents() {
         renderPreview();
         setupPreviewActions();
       }
+      if (btn.dataset.tab === 'share') {
+        loadAddressLists();
+      }
     };
   });
 
@@ -471,7 +677,7 @@ function bindEvents() {
 
   document.getElementById('addSessionBtn').onclick = () => {
     state.sessions = state.sessions || [];
-    state.sessions.push({ label: `Session ${state.sessions.length + 1}`, datetime: '04/18/2026, 06:00 PM' });
+    state.sessions.push({ label: `Session ${state.sessions.length + 1}`, datetime: '' });
     if (eventId) api(`/api/events/${eventId}`, { method: 'PATCH', body: JSON.stringify({ sessions: state.sessions }) }).catch(() => {});
     renderSessions();
   };
@@ -479,6 +685,10 @@ function bindEvents() {
   document.getElementById('previewInvitationBtn').onclick = () => {
     syncStateFromForm();
     document.querySelector('.tab-btn[data-tab="preview"]').click();
+  };
+
+  document.getElementById('closePreviewBtn').onclick = () => {
+    document.querySelector('.tab-btn[data-tab="design"]')?.click();
   };
 
   document.getElementById('createEventBtn').onclick = createEvent;
@@ -514,6 +724,49 @@ function bindEvents() {
 
   document.getElementById('sendInvitesBtn').onclick = sendInvites;
 
+  document.getElementById('addressListUploadBtn').onclick = async () => {
+    const input = document.getElementById('addressListFileInput');
+    const statusEl = document.getElementById('addressListUploadStatus');
+    const file = input.files && input.files[0];
+    if (!file) {
+      alert('Choose a .txt, .csv, or .tsv file first.');
+      return;
+    }
+    statusEl.classList.remove('hidden', 'success', 'failure');
+    statusEl.textContent = 'Uploading…';
+    try {
+      const r = await uploadAddressListFile(file);
+      statusEl.classList.add(r.parseError ? 'failure' : 'success');
+      statusEl.textContent = r.parseError
+        ? `Saved as ${r.filename}, but ${r.parseError}`
+        : `Saved ${r.filename} — ${r.emailCount} address(es) found.`;
+      input.value = '';
+      await loadAddressLists();
+      const sel = document.getElementById('addressListSelect');
+      if (r.filename) sel.value = r.filename;
+    } catch (err) {
+      statusEl.classList.add('failure');
+      statusEl.textContent = err.message || 'Upload failed';
+    }
+  };
+
+  document.getElementById('addressListDeleteBtn').onclick = async () => {
+    const sel = document.getElementById('addressListSelect');
+    const name = sel.value;
+    if (!name) {
+      alert('Select a list to delete.');
+      return;
+    }
+    if (!confirm(`Delete ${name} from the server?`)) return;
+    try {
+      await api(`/api/address-lists/${encodeURIComponent(name)}`, { method: 'DELETE' });
+      await loadAddressLists();
+      document.getElementById('addressListUploadStatus').classList.add('hidden');
+    } catch (err) {
+      alert(err.message || 'Could not delete file');
+    }
+  };
+
   document.querySelectorAll('.btn-social').forEach((btn) => {
     btn.onclick = () => {
       const url = encodeURIComponent(document.getElementById('shareLinkInput').value);
@@ -547,7 +800,7 @@ async function createEvent() {
     document.getElementById('saveEventBtn').classList.remove('hidden');
     document.getElementById('appEventTitle').textContent = state.eventTitle;
     setupShareLink();
-    alert('Event created! Share your link or send invites via email.');
+    showHostSuccessModal('Share your link or send invites via email.');
   } catch (err) {
     alert(err.message || 'Could not create event.');
   }
@@ -574,21 +827,31 @@ async function addGuest() {
   }
 }
 
+/** Parse comma / newline / semicolon separated addresses from the share textarea. */
+function parseShareEmailInput(text) {
+  return String(text || '')
+    .split(/[\n,;]+/)
+    .map((e) => e.trim())
+    .filter(Boolean);
+}
+
 async function sendInvites() {
   if (!eventId) {
     alert('Create your event first.');
     return;
   }
   const input = document.getElementById('shareEmailInput');
-  const emails = input.value.split(',').map((e) => e.trim()).filter(Boolean);
-  if (!emails.length) {
-    const guestEmails = (state.guests || []).map((g) => g.email);
-    if (!guestEmails.length) {
-      alert('Add guests first, or enter emails above.');
-      return;
-    }
+  const listSelect = document.getElementById('addressListSelect');
+  const addressList = listSelect && listSelect.value ? listSelect.value : '';
+  const typed = parseShareEmailInput(input.value);
+  const guestEmails = (state.guests || []).map((g) => g.email);
+
+  if (!addressList && !typed.length && !guestEmails.length) {
+    alert('Use Option 1 (upload a list and select it), Option 2 (type or paste emails), or add guests on the Guests tab.');
+    return;
   }
-  const toSend = emails.length ? emails : state.guests.map((g) => g.email);
+
+  const toSend = typed.length ? typed : addressList ? [] : guestEmails;
   const btn = document.getElementById('sendInvitesBtn');
   const emailResults = document.getElementById('emailResults');
   btn.disabled = true;
@@ -597,11 +860,15 @@ async function sendInvites() {
   emailResults.classList.add('hidden');
   try {
     await addGuestsIfNeeded(toSend);
+    const payload = { emails: toSend, baseUrl: getShareBaseUrl() };
+    if (addressList) payload.addressList = addressList;
     const { sent } = await api(`/api/events/${eventId}/send-invites`, {
       method: 'POST',
-      body: JSON.stringify({ emails: toSend, baseUrl: getShareBaseUrl() }),
+      body: JSON.stringify(payload),
     });
     input.value = '';
+    const refreshed = await api(`/api/events/${eventId}`);
+    Object.assign(state, refreshed);
     renderGuests();
     const ok = sent.filter((s) => s.success).length;
     emailResults.classList.remove('hidden');
@@ -746,6 +1013,50 @@ function debounce(fn, ms) {
     t = setTimeout(() => fn(...args), ms);
   };
 }
+
+/** Build dd/mm/yyyy from digits only (max 8 digits) for session date input */
+function formatDdMmYyyyInput(value) {
+  const d = String(value || '')
+    .replace(/\D/g, '')
+    .slice(0, 8);
+  if (d.length <= 2) return d;
+  if (d.length <= 4) return `${d.slice(0, 2)}/${d.slice(2)}`;
+  return `${d.slice(0, 2)}/${d.slice(2, 4)}/${d.slice(4)}`;
+}
+
+function isValidDdMmYyyy(s) {
+  const m = String(s)
+    .trim()
+    .match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (!m) return false;
+  const day = parseInt(m[1], 10);
+  const month = parseInt(m[2], 10);
+  const year = parseInt(m[3], 10);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return false;
+  const dt = new Date(year, month - 1, day);
+  return dt.getFullYear() === year && dt.getMonth() === month - 1 && dt.getDate() === day;
+}
+
+// ─── Guest modal chrome (Safari / Chrome) ──────────────────────────────────
+document.getElementById('guestThankYouOkBtn')?.addEventListener('click', () => hideGuestThankYouModal());
+
+document.getElementById('guestEmailModal')?.addEventListener('click', (e) => {
+  if (e.target === e.currentTarget) {
+    guestPendingRsvpResponse = null;
+    hideGuestEmailModal();
+  }
+});
+
+document.getElementById('hostSuccessModal')?.addEventListener('click', (e) => {
+  if (e.target === e.currentTarget) hideHostSuccessModal();
+});
+
+document.getElementById('hostSuccessModalDoneBtn')?.addEventListener('click', () => hideHostSuccessModal());
+
+document.getElementById('hostSuccessModalShareBtn')?.addEventListener('click', () => {
+  hideHostSuccessModal();
+  document.querySelector('.tab-btn[data-tab="share"]')?.click();
+});
 
 // ─── Init ─────────────────────────────────────────────────────────────────
 if (isGuestView()) {

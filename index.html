@@ -2,43 +2,83 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Evite | Maya's Birthday Bash!</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f1419">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>InviteU</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css">
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,400&family=Source+Sans+3:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <!-- Root-relative so CSS loads on /e/:id and /events/:id (relative URLs would 404) -->
+  <link rel="stylesheet" href="/styles.css">
+  <style>
+    /* Before /styles.css loads, still hide the inactive shell so the page isn’t duplicated */
+    #guestView.hidden,
+    #hostView.hidden {
+      display: none !important;
+    }
+  </style>
 </head>
 <body>
-  <!-- Guest view (shown when ?guest=1) -->
+  <script>
+    (function () {
+      var p = location.pathname || '';
+      var q = location.search || '';
+      var onGuestPath = /^\/e\/[a-zA-Z0-9-]+/.test(p);
+      var onEventsGuest = /^\/events\/[a-zA-Z0-9-]+/.test(p) && (/[?&]token=/.test(q) || /[?&]email=/.test(q));
+      var guest = onGuestPath || onEventsGuest;
+      document.body.classList.add(guest ? 'guest-route' : 'host-route');
+      document.body.classList.remove(guest ? 'host-route' : 'guest-route');
+    })();
+  </script>
+  <!-- Guest view (recipient sees full invite with background) -->
   <div id="guestView" class="guest-view hidden">
     <div class="confetti-container" aria-hidden="true"></div>
+    <div class="guest-invite-wrap" id="guestInviteWrap">
     <main class="invitation-preview" id="invitationPreview">
       <header class="invitation-header">
+        <a href="/" class="invitation-brand">InviteU</a>
         <span class="invitation-label">You're Invited</span>
-        <h1 class="event-title" id="guestEventTitle">Maya's Birthday Bash!</h1>
-        <p class="event-tagline" id="guestMessage">Join me for a night of music, cake, and laughter. It wouldn't be the same without you! Dress to impress 🎉</p>
+        <h1 class="event-title" id="guestEventTitle">Your event</h1>
+        <p class="event-tagline" id="guestMessage">Your invitation message will appear here.</p>
       </header>
       <section class="event-details-compact" id="guestDetails"></section>
       <section class="rsvp-section">
         <h2 class="rsvp-heading">Will you join us?</h2>
-        <div class="rsvp-buttons">
-          <button class="rsvp-btn rsvp-yes" data-response="yes">✨ Yes, I'll be there!</button>
-          <button class="rsvp-btn rsvp-maybe" data-response="maybe">🤔 Maybe</button>
-          <button class="rsvp-btn rsvp-no" data-response="no">😢 Regretfully decline</button>
+        <div class="guest-name-optional hidden" id="guestNameOptional">
+          <label for="guestRsvpNameOptional">Your name (optional)</label>
+          <input type="text" id="guestRsvpNameOptional" placeholder="Your name" autocomplete="name">
         </div>
-        <div class="guest-email-capture hidden" id="guestEmailCapture">
-          <div class="guest-email-title">Enter your email to RSVP</div>
-          <div class="guest-email-row">
-            <input
-              type="email"
-              id="guestRsvpEmailInput"
-              placeholder="you@email.com"
-              autocomplete="email"
-            >
-            <button class="btn-primary" type="button" id="guestRsvpConfirmBtn">Submit</button>
+        <div class="rsvp-buttons">
+          <button class="rsvp-btn rsvp-yes" data-response="yes">Yes, I'll be there!</button>
+          <button class="rsvp-btn rsvp-maybe" data-response="maybe">Maybe</button>
+          <button class="rsvp-btn rsvp-no" data-response="no">Regretfully decline</button>
+        </div>
+        <p class="rsvp-change-hint hidden" id="guestRsvpChangeHint">
+          You can update your RSVP anytime — tap Yes, Maybe, or Decline again and we will save your new choice. You will get a confirmation email with a link back to this page.
+        </p>
+        <div class="guest-count-row hidden" id="guestCountRow">
+          <span class="guest-count-text" id="guestCountText">0 guests attending.</span>
+          <a href="#whos-coming" class="guest-count-link" id="guestCountLink">See who's coming</a>
+        </div>
+        <section class="whos-coming hidden" id="whos-coming">
+          <h3 class="whos-coming-title">Who's coming</h3>
+          <ul class="whos-coming-list" id="whosComingList"></ul>
+        </section>
+        <div id="guestEmailModal" class="guest-modal-backdrop hidden" aria-hidden="true">
+          <div class="guest-email-capture guest-modal-panel" id="guestEmailCapture" role="dialog" aria-modal="true" aria-labelledby="guestEmailModalTitle">
+            <div class="guest-email-title" id="guestEmailModalTitle">Enter your details to RSVP</div>
+            <div class="guest-email-row">
+              <input type="text" id="guestRsvpNameInput" placeholder="Your name" autocomplete="name">
+              <input type="email" id="guestRsvpEmailInput" placeholder="you@email.com" autocomplete="email">
+            </div>
+            <div class="guest-email-row guest-email-actions">
+              <button type="button" class="guest-modal-cancel-btn" id="guestRsvpCancelBtn">Cancel</button>
+              <button class="btn-primary" type="button" id="guestRsvpConfirmBtn">Submit RSVP</button>
+            </div>
+            <div class="guest-email-sub" id="guestEmailSub">Your response will be saved. The host will be notified and you will get a confirmation email.</div>
           </div>
-          <div class="guest-email-sub" id="guestEmailSub">We’ll match your invite and save your RSVP.</div>
         </div>
       </section>
       <section class="guest-loading hidden" id="guestLoading">Loading invitation…</section>
@@ -51,13 +91,21 @@
         <p>Hosted with love · See you soon!</p>
       </footer>
     </main>
+    </div>
+    <div id="guestThankYouModal" class="guest-modal-backdrop hidden" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="guestThankYouTitle">
+      <div class="guest-thank-you-panel">
+        <h2 id="guestThankYouTitle" class="guest-thank-you-title">Thank you for your response</h2>
+        <p class="guest-thank-you-text" id="guestThankYouText">We have saved your RSVP. Check your inbox for a confirmation email with a link to change your answer anytime.</p>
+        <button type="button" class="btn-primary guest-thank-you-btn" id="guestThankYouOkBtn">OK</button>
+      </div>
+    </div>
   </div>
 
   <!-- Host app view -->
   <div id="hostView" class="host-view">
     <header class="app-header">
       <div class="header-left">
-        <a href="/" class="app-logo" title="Home">🎉</a>
+        <a href="/" class="app-logo" title="Home">InviteU</a>
         <h1 class="app-title" id="appEventTitle">Create your invitation</h1>
       </div>
       <button class="btn-share" id="headerShareBtn">Share</button>
@@ -101,7 +149,7 @@
           <h3 class="card-title">Message card template</h3>
           <div class="template-grid" id="templateGrid"></div>
           <p class="card-subtitle">Or write your own</p>
-          <textarea class="message-input" id="messageInput" rows="4" placeholder="Write your invitation message...">Join me for a night of music, cake, and laughter. It wouldn't be the same without you! Dress to impress 🎉</textarea>
+          <textarea class="message-input" id="messageInput" rows="4" placeholder="Write your invitation message..."></textarea>
         </div>
 
         <div class="card">
@@ -109,16 +157,16 @@
           <div class="form-grid">
             <div class="form-group">
               <label>Event title</label>
-              <input type="text" id="eventTitle" value="Maya's Birthday Bash!" placeholder="Event title">
+              <input type="text" id="eventTitle" value="" placeholder="Event title">
             </div>
             <div class="form-row">
               <div class="form-group">
                 <label>Host name</label>
-                <input type="text" id="hostName" value="Maya Rodriguez" placeholder="Host name">
+                <input type="text" id="hostName" value="" placeholder="Host name">
               </div>
               <div class="form-group">
                 <label>Location</label>
-                <input type="text" id="location" value="Rooftop Garden, 340 Oak St" placeholder="Location">
+                <input type="text" id="location" value="" placeholder="Location">
               </div>
             </div>
             <div class="form-group">
@@ -130,6 +178,7 @@
 
         <div class="card">
           <h3 class="card-title">Event dates & sessions</h3>
+          <p class="card-subtitle">Use <strong>dd/mm/yyyy</strong> for each session date (no time).</p>
           <div id="sessionsContainer"></div>
           <button class="btn-add" id="addSessionBtn">+ Add date / session</button>
         </div>
@@ -143,9 +192,12 @@
 
       <!-- Preview tab -->
       <section class="tab-panel" id="panel-preview">
-        <h2 class="panel-title">Preview</h2>
+        <div class="preview-header">
+          <h2 class="panel-title preview-panel-title">Preview</h2>
+          <button type="button" class="btn-close-preview" id="closePreviewBtn">Close</button>
+        </div>
         <div class="preview-actions" id="previewActions">
-          <button class="btn-primary" id="openAsGuestBtn">Open as guest in new tab</button>
+          <button type="button" class="btn-primary" id="openAsGuestBtn">Open as guest in new tab</button>
         </div>
         <div class="preview-frame" id="previewFrame"></div>
       </section>
@@ -196,7 +248,8 @@
         <h2 class="panel-title">Share your invitation</h2>
         <div class="card">
           <div class="form-group">
-            <label>Shareable link</label>
+            <label>Invitation link (send this to guests)</label>
+            <p class="share-hint">Guests must open a link that starts with <code>/e/</code> so the invite and RSVP work. The <code>/events/</code> URL is only for you to edit the event.</p>
             <div class="share-link-row">
               <input type="text" id="shareLinkInput" readonly>
               <button class="btn-primary" id="copyLinkBtn">Copy link</button>
@@ -204,12 +257,37 @@
           </div>
         </div>
         <div class="card">
-          <h3 class="card-title">Send via email</h3>
-          <div class="form-group">
-            <input type="email" id="shareEmailInput" placeholder="Enter emails (comma-separated)">
-            <button class="btn-primary btn-block" id="sendInvitesBtn">Send invitations</button>
-            <div id="emailResults" class="email-results hidden" aria-live="polite"></div>
+          <h3 class="card-title">Option 1: Bulk address list</h3>
+          <p class="card-subtitle address-list-help">
+            Upload <strong>.txt</strong>, <strong>.csv</strong>, or <strong>.tsv</strong> files. Emails are detected automatically (any format with valid addresses). Files are stored on the server under
+            <code>data/address-lists/</code> (same folder as your event data). Then choose the file below when you send.
+          </p>
+          <div class="address-list-upload-row">
+            <input type="file" id="addressListFileInput" accept=".txt,.csv,.tsv,text/plain,text/csv" class="address-list-file-input">
+            <button type="button" class="btn-primary" id="addressListUploadBtn">Upload list</button>
           </div>
+          <div id="addressListUploadStatus" class="address-list-status hidden" aria-live="polite"></div>
+          <div class="form-group address-list-select-wrap">
+            <label for="addressListSelect">Saved list to include when sending</label>
+            <select id="addressListSelect" class="address-list-select">
+              <option value="">— No file — use Option 2 and/or Guests tab</option>
+            </select>
+            <button type="button" class="address-list-delete-btn" id="addressListDeleteBtn">Delete selected file</button>
+          </div>
+        </div>
+        <div class="card">
+          <h3 class="card-title">Option 2: Type or paste email addresses</h3>
+          <p class="card-subtitle">Separate addresses with <strong>commas</strong> or put <strong>one per line</strong>. You can use this by itself, together with Option 1, or rely on guests you added on the Guests tab.</p>
+          <div class="form-group">
+            <label for="shareEmailInput">Email addresses</label>
+            <textarea id="shareEmailInput" class="message-input share-email-input" rows="4" placeholder="friend@email.com, cousin@email.com"></textarea>
+          </div>
+        </div>
+        <div class="card">
+          <h3 class="card-title">Send invitations</h3>
+          <p class="card-subtitle share-send-hint">Sends to everyone in the <strong>saved list</strong> (if you picked one), everyone in the <strong>box above</strong>, and merges with your <strong>Guests</strong> tab if both Option 1 and Option 2 are empty.</p>
+          <button type="button" class="btn-primary btn-block" id="sendInvitesBtn">Send invitations</button>
+          <div id="emailResults" class="email-results hidden" aria-live="polite"></div>
         </div>
         <div class="card">
           <h3 class="card-title">Share to social</h3>
@@ -222,8 +300,20 @@
         </div>
       </section>
     </main>
+
+    <div id="hostSuccessModal" class="host-modal-backdrop hidden" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="hostSuccessModalTitle">
+      <div class="host-modal-panel" role="document">
+        <div class="host-modal-success-badge" aria-hidden="true">✓</div>
+        <h2 id="hostSuccessModalTitle" class="host-modal-title">Event created</h2>
+        <p class="host-modal-text" id="hostSuccessModalMessage">Share your link or send invites via email.</p>
+        <div class="host-modal-actions">
+          <button type="button" class="btn-primary host-modal-primary" id="hostSuccessModalShareBtn">Open Share tab</button>
+          <button type="button" class="host-modal-secondary" id="hostSuccessModalDoneBtn">Done</button>
+        </div>
+      </div>
+    </div>
   </div>
 
-  <script src="app.js"></script>
+  <script src="/app.js"></script>
 </body>
 </html>

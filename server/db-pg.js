@@ -40,6 +40,11 @@ async function ensureSchema() {
     `);
     await client.query('CREATE INDEX IF NOT EXISTS idx_guests_event_id ON guests(event_id)');
     await client.query('CREATE INDEX IF NOT EXISTS idx_guests_token ON guests(event_id, token)');
+    try {
+      await client.query('ALTER TABLE guests ADD COLUMN name TEXT DEFAULT NULL');
+    } catch (e) {
+      if (e.code !== '42701') throw e;
+    }
     schemaDone = true;
   } finally {
     client.release();
@@ -71,6 +76,7 @@ function guestRowToGuest(row) {
     email: row.email,
     token: row.token,
     response: row.response,
+    name: row.name || null,
   };
 }
 
@@ -102,7 +108,7 @@ async function getEvent(id) {
   const row = eventRes.rows[0];
   if (!row) return null;
   const event = eventRowToEvent(row);
-  const guestsRes = await pool.query('SELECT email, token, response FROM guests WHERE event_id = $1 ORDER BY created_at', [id]);
+  const guestsRes = await pool.query('SELECT email, token, response, name FROM guests WHERE event_id = $1 ORDER BY created_at', [id]);
   event.guests = guestsRes.rows.map(guestRowToGuest);
   return event;
 }
@@ -167,11 +173,20 @@ async function rsvp(eventId, response, opts = {}) {
     guest = event.guests.find((g) => g.email === opts.email.trim().toLowerCase());
   }
   if (!guest) return null;
+  const name = opts.name !== undefined && opts.name !== null ? String(opts.name).trim() || null : null;
   if (opts.token) {
-    await pool.query('UPDATE guests SET response = $1 WHERE event_id = $2 AND token = $3', [response, eventId, opts.token]);
+    if (name !== null) {
+      await pool.query('UPDATE guests SET response = $1, name = $2 WHERE event_id = $3 AND token = $4', [response, name, eventId, opts.token]);
+    } else {
+      await pool.query('UPDATE guests SET response = $1 WHERE event_id = $2 AND token = $3', [response, eventId, opts.token]);
+    }
   } else if (opts.email) {
     const email = (opts.email || '').trim().toLowerCase();
-    await pool.query('UPDATE guests SET response = $1 WHERE event_id = $2 AND LOWER(email) = $3', [response, eventId, email]);
+    if (name !== null) {
+      await pool.query('UPDATE guests SET response = $1, name = $2 WHERE event_id = $3 AND LOWER(email) = $4', [response, name, eventId, email]);
+    } else {
+      await pool.query('UPDATE guests SET response = $1 WHERE event_id = $2 AND LOWER(email) = $3', [response, eventId, email]);
+    }
   }
   return getEvent(eventId);
 }
